@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Net Burn Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --bg-base: #0c0c0e;
+            --panel-bg: #18181a;
+            --recessed-base: #111112;
+            --shadow-dark: rgba(0, 0, 0, 0.95);
+            --shadow-light: rgba(255, 255, 255, 0.03);
+        }
+
+        body {
+            background-color: var(--bg-base); color: #d1d5db;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            -webkit-tap-highlight-color: transparent; user-select: none; overflow-x: hidden;
+        }
+
+        /* --- 1. Master Hardware Islands --- */
+        .island {
+            background: linear-gradient(145deg, #202024, #151517);
+            border-radius: 2.5rem;
+            box-shadow: 
+                -6px -6px 16px rgba(255,255,255,0.015),
+                12px 12px 30px var(--shadow-dark),
+                inset 1px 1px 2px rgba(255,255,255,0.04),
+                inset -2px -2px 6px rgba(0,0,0,0.8);
+            border: 1px solid rgba(255,255,255,0.02); position: relative;
+        }
+
+        /* --- 2. Deep Machined Trenches --- */
+        .recessed-trench {
+            background-color: var(--recessed-base); border-radius: 9999px;
+            box-shadow: inset 6px 6px 15px rgba(0,0,0,1), inset -2px -2px 6px rgba(255,255,255,0.02), 0 1px 1px rgba(255,255,255,0.03);
+            position: relative; overflow: hidden; border: 1px solid #050505;
+        }
+        .recessed-trench::before {
+            content: ''; position: absolute; inset: 0;
+            background-image: radial-gradient(rgba(255,255,255,0.02) 1px, transparent 1px);
+            background-size: 5px 5px; pointer-events: none; z-index: 0;
+        }
+
+        /* --- 3. The Fuel Slider & The Red Moon Extension --- */
+        .fuel-fill {
+            transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.4s ease;
+            position: absolute; left: 0; top: 0; bottom: 0; border-radius: 9999px; z-index: 10;
+        }
+        .fuel-glare {
+            position: absolute; inset: 0; pointer-events: none; z-index: 20; border-radius: 9999px;
+            box-shadow: inset 0 3px 6px rgba(255,255,255,0.4), inset 0 -3px 6px rgba(0,0,0,0.6);
+        }
+        
+        /* The Red Moon Buffer (Tucked under the right edge of the main pill) */
+        .buffer-moon {
+            height: 38px; width: 32px; background: #0c0202;
+            box-shadow: inset 4px 4px 8px rgba(0,0,0,1), inset -1px -1px 3px rgba(239,68,68,0.15), 0 1px 1px rgba(255,255,255,0.02);
+            border: 1px solid #000; border-left: none; 
+            border-radius: 0 9999px 9999px 0;
+            position: relative; overflow: hidden; flex-shrink: 0;
+            margin-left: -16px; /* Tucks seamlessly into the roundness of the main bar */
+            z-index: 5;
+        }
+        .moon-fill {
+            position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
+            background: #ef4444; box-shadow: 0 0 12px rgba(239,68,68,0.9);
+            transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); z-index: 10;
+        }
+
+        /* --- 4. Craters & Hardware Buttons --- */
+        .button-crater {
+            background: #111112; border-radius: 50%; padding: 4px;
+            box-shadow: inset 3px 3px 8px rgba(0,0,0,0.9), inset -1px -1px 2px rgba(255,255,255,0.03), 0 1px 1px rgba(255,255,255,0.02);
+            border: 1px solid #000;
+        }
+        .trench-btn {
+            background: linear-gradient(145deg, #2e2e33, #1a1a1d); border-radius: 50%;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.8), inset 1px 1px 2px rgba(255,255,255,0.1), inset -1px -1px 3px rgba(0,0,0,0.6);
+            color: #888; transition: all 0.1s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative; display: flex; align-items: center; justify-content: center;
+            cursor: pointer; border: 1px solid #111; outline: none; flex-shrink: 0;
+        }
+        .trench-btn:active, .trench-btn.active-state {
+            transform: translateY(2px) scale(0.95);
+            box-shadow: 0 1px 2px rgba(0,0,0,0.9), inset 2px 2px 6px rgba(0,0,0,0.8), inset -1px -1px 1px rgba(255,255,255,0.02);
+            background: #18181b;
+        }
+        .glow-blue { color: #60a5fa; filter: drop-shadow(0 0 6px rgba(96,165,250,0.6)); }
+
+        /* --- 5. Highly Detailed Active Knob --- */
+        .dial-housing {
+            position: relative; border-radius: 50%;
+            box-shadow: 6px 6px 15px rgba(0,0,0,0.9), -2px -2px 8px rgba(255,255,255,0.02);
+            border: 1px solid #222; background: linear-gradient(145deg, #1e1e20, #141416);
+        }
+        .dial-groove {
+            background: #08080a; border-radius: 50%;
+            box-shadow: inset 6px 6px 14px rgba(0,0,0,1), inset -1px -1px 3px rgba(255,255,255,0.03);
+            position: absolute; border: 1px solid #000;
+        }
+        
+        /* The Titanium Cap */
+        .metal-knob {
+            background: 
+                linear-gradient(135deg, rgba(255,255,255,0.4) 0%, rgba(255,255,255,0) 40%, rgba(0,0,0,0.8) 100%),
+                conic-gradient(from 180deg at 50% 50%, #9ca3af, #e5e7eb, #9ca3af, #4b5563, #9ca3af);
+            border-radius: 50%; position: absolute; 
+            box-shadow: 0px 8px 16px rgba(0,0,0,0.9), inset 0px 2px 3px rgba(255,255,255,0.7), inset 0px -3px 6px rgba(0,0,0,0.8);
+            display: flex; align-items: center; justify-content: center; z-index: 20; border: 1px solid #000;
+            cursor: grab;
+        }
+        .metal-knob:active { cursor: grabbing; }
+        .metal-knob::before {
+            content: ''; position: absolute; inset: 0; border-radius: 50%;
+            background: repeating-radial-gradient(circle at 50% 50%, transparent 0, transparent 2px, rgba(0,0,0,0.06) 2px, rgba(0,0,0,0.06) 4px);
+            pointer-events: none;
+        }
+        .knob-dimple {
+            position: absolute; top: 4px; left: 50%; transform: translateX(-50%);
+            width: 4px; height: 4px; border-radius: 50%; background: #22c55e;
+            box-shadow: inset 1px 1px 3px rgba(0,0,0,0.9), 0 0 6px rgba(34,197,94,0.7);
+        }
+
+        /* --- 6. Typography & Etched Text --- */
+        .digital-font { font-family: "SF Mono", "Roboto Mono", monospace; letter-spacing: -1px; }
+        .etched-text {
+            color: #111; font-family: "SF Mono", "Roboto Mono", monospace; font-weight: 900;
+            letter-spacing: -1.5px; text-shadow: 0 1px 1px rgba(255,255,255,0.5); z-index: 10; text-align: center; pointer-events: none;
+        }
+        .etched-text-green { color: #166534; text-shadow: 0 1px 1px rgba(255,255,255,0.4), 0 0 8px rgba(34,197,94,0.3); }
+
+        /* --- 7. Swipe-to-Delete & Plaques --- */
+        .food-plaque-container { position: relative; overflow: hidden; border-radius: 1.5rem; margin-bottom: 0.75rem; }
+        .food-plaque-bg {
+            position: absolute; inset: 0; background: #ef4444; border-radius: 1.5rem;
+            display: flex; align-items: center; justify-content: flex-end; padding-right: 1.5rem; color: white; font-weight: bold;
+            box-shadow: inset 4px 4px 10px rgba(0,0,0,0.6);
+        }
+        .food-plaque {
+            background: linear-gradient(145deg, #222226, #18181a);
+            box-shadow: 4px 4px 10px rgba(0,0,0,0.6), -1px -1px 3px rgba(255,255,255,0.02), inset 1px 1px 2px rgba(255,255,255,0.04);
+            border-radius: 1.5rem; border: 1px solid #2a2a2f; cursor: pointer;
+            position: relative; z-index: 10; transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+        
+        .modal-chassis {
+            background: var(--panel-bg); border-radius: 2rem;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.9), inset 1px 1px 2px rgba(255,255,255,0.05); border: 1px solid #333;
+        }
+
+        /* Utilities */
+        .pulse { animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+        .spin { animation: spin 1s linear infinite; }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+        input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+        input[type="number"] { -moz-appearance: textfield; }
+        .toast-enter { transform: translateY(0); opacity: 1; transition: all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+        .toast-exit { transform: translateY(100%); opacity: 0; transition: all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-6 flex flex-col items-center gap-6 pb-24">
+
+    <!-- Header Stats -->
+    <div class="w-full max-w-lg px-2 flex justify-between items-end mt-2">
+        <div>
+            <h1 class="text-3xl font-extrabold tracking-tight text-gray-100 drop-shadow-md">Net Burn</h1>
+            <!-- Tappable BMR Settings Pill -->
+            <div id="btn-edit-bmr" class="text-[10px] font-bold mt-1.5 tracking-widest flex items-center gap-1.5 uppercase bg-[#18181a] px-3 py-1 rounded-full border border-[#2a2a2f] shadow-inner cursor-pointer hover:bg-[#222] transition-colors" title="Tap to set Base BMR">
+                <span class="text-blue-400"><span id="txt-bmr-top">1664</span> Base</span>
+                <span class="text-gray-600">+</span>
+                <span class="text-green-500"><span id="txt-active-top">0</span> Act</span>
+                <span class="text-gray-600">=</span>
+                <span class="text-gray-300"><span id="txt-limit-top">1664</span> LMT</span>
+            </div>
+        </div>
+        <div class="text-right flex flex-col items-end">
+            <div class="flex items-baseline gap-2">
+                <span id="txt-diff" class="text-5xl font-bold digital-font text-blue-400 drop-shadow-[0_0_8px_rgba(96,165,250,0.4)]">1664</span>
+            </div>
+            <div class="flex items-center gap-2 mt-1">
+                <span id="txt-consumed-top" class="text-[10px] font-bold digital-font text-gray-400 drop-shadow-md">0 EATEN</span>
+                <span id="txt-status" class="text-[10px] font-black tracking-widest uppercase text-gray-500 bg-[#18181a] px-3 py-1 rounded-full border border-[#2a2a2f]">LEFT</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ISLAND 1: Slider -> Small Active Dial -->
+    <div class="w-full max-w-lg island p-4 md:p-5 flex items-center gap-4 z-20">
+        
+        <!-- Left: Fuel Gauge with Attached 'Moon' Buffer -->
+        <div class="flex-grow flex items-center relative min-w-[120px]">
+            <!-- Main Track (Safe Zone: Total - 150 cals) -->
+            <div class="w-full h-12 md:h-14 recessed-trench flex items-center relative z-20" style="border-top-right-radius: 0; border-bottom-right-radius: 0; border-right: none;">
+                <!-- The dynamic color-coded fill pushing across the entire track -->
+                <div id="fuel-bar" class="fuel-fill bg-blue-500" style="width: 0%;"></div>
+                
+                <div class="fuel-glare z-20"></div>
+                <div class="absolute inset-0 flex items-center px-4 pointer-events-none z-30">
+                    <span id="txt-consumed-abs" class="digital-font text-lg md:text-xl font-bold text-white drop-shadow-md">0</span>
+                </div>
+            </div>
+            <!-- Sub-Shadow Moon (Red Buffer Zone). Tucked under the main pill. -->
+            <div class="buffer-moon flex items-center justify-start">
+                <div id="moon-fill" class="moon-fill"></div>
+            </div>
+        </div>
+
+        <!-- Right: The Active Tachymeter Dial (Shrunk to provide room) -->
+        <div class="w-20 h-20 md:w-24 md:h-24 flex-shrink-0 dial-housing ml-2">
+            <div class="dial-groove absolute inset-[4px]">
+                <svg class="absolute inset-0 w-full h-full transform -rotate-90 pointer-events-none z-10" viewBox="0 0 100 100">
+                    <circle cx="50" cy="50" r="40" fill="none" stroke="#050505" stroke-width="6" />
+                    <!-- Green LED Ring -->
+                    <circle id="engine-ring" cx="50" cy="50" r="40" fill="none" stroke="#22c55e" stroke-width="6" stroke-dasharray="251" stroke-dashoffset="251" style="transition: stroke-dashoffset 0.4s ease; filter: drop-shadow(0 0 4px rgba(34,197,94,0.6));" />
+                </svg>
+            </div>
+            <!-- CNC Machined Knob -->
+            <div id="burn-knob" class="metal-knob inset-[10px]" title="Drag to adjust">
+                <div class="knob-dimple"></div>
+                <!-- Inner text stays upright -->
+                <div id="burn-knob-text" class="flex flex-col items-center justify-center mt-0.5">
+                    <span id="txt-active-knob" class="etched-text etched-text-green text-sm md:text-base leading-none">0</span>
+                    <span class="text-[6px] uppercase tracking-widest text-green-900 font-bold mt-0.5">ACT</span>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ISLAND 2: Consolidated Input Console -->
+    <div class="w-full max-w-lg island p-3 mt-2 flex items-center gap-2 md:gap-3">
+        
+        <label for="camera-upload" id="btn-cam" class="w-10 h-10 trench-btn outline-none shrink-0">
+            <svg id="icon-cam" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+            <svg id="load-cam" class="hidden spin absolute text-blue-400" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+        </label>
+        <input type="file" id="camera-upload" accept="image/*" capture="environment" class="hidden" />
+
+        <button id="btn-mic" class="w-10 h-10 trench-btn outline-none disabled:opacity-50 shrink-0">
+            <svg id="icon-mic" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+            <svg id="load-mic" class="hidden spin absolute text-blue-400" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+        </button>
+
+        <form id="form-manual" class="flex-grow flex items-center gap-2">
+            <div class="flex-grow h-10 recessed-trench p-1 flex items-center">
+                <input type="text" id="input-manual" placeholder="Type food manually..." class="w-full bg-transparent text-gray-200 text-xs outline-none px-3 placeholder-gray-600" />
+            </div>
+            <button type="submit" id="btn-manual" class="w-10 h-10 trench-btn disabled:opacity-50 shrink-0">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" x2="12" y1="5" y2="19"/><line x1="5" x2="19" y1="12" y2="12"/></svg>
+            </button>
+        </form>
+    </div>
+
+    <!-- ISLAND 3: Always-On AI Coach (Kosher Context) -->
+    <div class="w-full max-w-lg island p-5 flex gap-4 items-start border border-yellow-900/30 shadow-[inset_0_0_20px_rgba(250,204,21,0.05)] mt-2">
+        <div class="mt-1 text-yellow-500 font-bold text-2xl drop-shadow-[0_0_8px_rgba(250,204,21,0.5)]">✨</div>
+        <div class="flex-grow">
+            <h3 class="text-[10px] uppercase font-bold tracking-widest text-yellow-600 mb-1 flex justify-between">
+                <span>Kosher Macro Analytics</span>
+                <span id="coach-time" class="text-gray-500">--:--</span>
+            </h3>
+            <p id="txt-coach" class="text-gray-300 text-sm leading-relaxed font-medium">Awaiting data sequence...</p>
+        </div>
+    </div>
+
+    <!-- ISLAND 4: Sub-Systems (Macros & Micronutrients) -->
+    <div class="w-full max-w-lg island p-5 flex flex-col gap-5 mt-2">
+        
+        <!-- Macros -->
+        <div>
+            <div class="text-[9px] uppercase font-bold tracking-widest text-gray-500 mb-2">Primary Macros</div>
+            <div class="flex flex-col gap-3">
+                <div class="flex items-center gap-3">
+                    <span class="text-[10px] font-bold text-blue-400 w-8">PRO</span>
+                    <div class="flex-grow h-2.5 recessed-trench relative"><div id="bar-pro" class="fuel-fill bg-blue-500 shadow-[0_0_6px_rgba(59,130,246,0.6)]" style="width: 0%;"></div><div class="fuel-glare"></div></div>
+                    <span id="txt-pro" class="text-[10px] font-bold digital-font text-gray-400 w-12 text-right">0g</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="text-[10px] font-bold text-yellow-400 w-8">CRB</span>
+                    <div class="flex-grow h-2.5 recessed-trench relative"><div id="bar-crb" class="fuel-fill bg-yellow-500 shadow-[0_0_6px_rgba(234,179,8,0.6)]" style="width: 0%;"></div><div class="fuel-glare"></div></div>
+                    <span id="txt-crb" class="text-[10px] font-bold digital-font text-gray-400 w-12 text-right">0g</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="text-[10px] font-bold text-pink-500 w-8">FAT</span>
+                    <div class="flex-grow h-2.5 recessed-trench relative"><div id="bar-fat" class="fuel-fill bg-pink-500 shadow-[0_0_6px_rgba(236,72,153,0.6)]" style="width: 0%;"></div><div class="fuel-glare"></div></div>
+                    <span id="txt-fat" class="text-[10px] font-bold digital-font text-gray-400 w-12 text-right">0g</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Micros / Quality Metrics -->
+        <div>
+            <div class="text-[9px] uppercase font-bold tracking-widest text-gray-500 mb-2 border-t border-[#333] pt-3">Food Quality</div>
+            <div class="flex gap-4">
+                <div class="flex-1 bg-[#121214] rounded-xl p-3 border border-[#222] shadow-inner text-center">
+                    <div class="text-[9px] font-bold tracking-widest text-green-500 mb-1">GREENS/VEG</div>
+                    <div id="txt-veg" class="digital-font font-bold text-lg text-gray-200">0%</div>
+                </div>
+                <div class="flex-1 bg-[#121214] rounded-xl p-3 border border-[#222] shadow-inner text-center">
+                    <div class="text-[9px] font-bold tracking-widest text-purple-400 mb-1">ANTIOXIDANT</div>
+                    <div id="txt-atx" class="digital-font font-bold text-lg text-gray-200">0%</div>
+                </div>
+                <div class="flex-1 bg-[#121214] rounded-xl p-3 border border-[#222] shadow-inner text-center">
+                    <div class="text-[9px] font-bold tracking-widest text-orange-300 mb-1">FIBER</div>
+                    <div class="digital-font font-bold text-lg text-gray-200"><span id="txt-fbr">0</span>g</div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ISLAND 5: Data Matrix (Food Log with Swipe-to-Delete & Variant Tap) -->
+    <div class="w-full max-w-lg mt-4 flex-grow">
+        <h3 class="text-[10px] uppercase tracking-widest font-bold text-gray-500 mb-3 px-2 flex justify-between">
+            <span>Data Matrix</span>
+            <span>Tap to Edit / Swipe to Delete</span>
+        </h3>
+        <div id="data-matrix" class="pb-10"></div>
+    </div>
+
+    <!-- Undo Toast (Bottom Fixed) -->
+    <div id="undo-toast" class="toast-exit fixed bottom-6 left-1/2 transform -translate-x-1/2 bg-[#2a0a0a] border border-[#ef4444] rounded-full px-4 py-2 flex items-center gap-4 z-50 shadow-[0_10px_30px_rgba(239,68,68,0.4)]">
+        <span class="text-xs font-bold text-gray-200">Item deleted.</span>
+        <button id="btn-undo" class="text-red-400 font-bold text-xs uppercase tracking-widest bg-red-900/30 px-3 py-1 rounded-full border border-red-500/50 hover:bg-red-900/50">Undo</button>
+    </div>
+
+    <!-- Variant Selector Modal -->
+    <div id="modal-variants" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center px-4">
+        <div class="modal-chassis p-5 w-full max-w-sm flex flex-col gap-4">
+            <h3 class="text-xs uppercase tracking-widest font-bold text-blue-400 text-center flex items-center justify-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                AI Adjustments
+            </h3>
+            <p class="text-xs text-gray-400 text-center -mt-2">Select a more accurate variant or size.</p>
+            
+            <div id="variant-list" class="flex flex-col gap-3">
+                <div class="flex justify-center p-6"><svg class="spin text-blue-500 w-8 h-8" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg></div>
+            </div>
+
+            <button type="button" id="btn-close-variants" class="mt-2 py-3 trench-btn rounded-xl font-bold text-sm w-full">Cancel</button>
+        </div>
+    </div>
+
+    <!-- Active Calorie Modal -->
+    <div id="modal-active" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center px-4">
+        <div class="modal-chassis p-6 w-full max-w-xs flex flex-col gap-6 transform transition-transform">
+            <h3 class="text-xs uppercase tracking-widest font-bold text-green-500 text-center">Set Active Burn</h3>
+            <div class="recessed-trench p-4 flex items-center justify-center">
+                <input type="number" id="input-modal-active" class="w-full bg-transparent text-4xl text-green-400 font-bold text-center outline-none digital-font" />
+            </div>
+            <div class="flex gap-4">
+                <button type="button" id="btn-modal-cancel" class="flex-1 py-3 trench-btn rounded-xl font-bold text-sm">Cancel</button>
+                <button type="button" id="btn-modal-save" class="flex-1 py-3 trench-btn rounded-xl font-bold text-sm text-green-500 glow-green">SET</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- BMR Editor Modal -->
+    <div id="modal-bmr" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center px-4">
+        <div class="modal-chassis p-6 w-full max-w-xs flex flex-col gap-6 transform transition-transform">
+            <h3 class="text-xs uppercase tracking-widest font-bold text-blue-400 text-center">Set Base BMR</h3>
+            <p class="text-[10px] text-gray-500 text-center -mt-4">Your daily resting calorie burn.</p>
+            <div class="recessed-trench p-4 flex items-center justify-center">
+                <input type="number" id="input-modal-bmr" class="w-full bg-transparent text-4xl text-blue-400 font-bold text-center outline-none digital-font" />
+            </div>
+            <div class="flex gap-4">
+                <button type="button" id="btn-bmr-cancel" class="flex-1 py-3 trench-btn rounded-xl font-bold text-sm">Cancel</button>
+                <button type="button" id="btn-bmr-save" class="flex-1 py-3 trench-btn rounded-xl font-bold text-sm text-blue-500 glow-blue">SAVE</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Error HUD -->
+    <div id="hud-error" class="hidden fixed top-8 left-1/2 transform -translate-x-1/2 bg-[#2a0a0a] border border-[#ef4444] text-red-100 px-6 py-3 rounded-full text-sm font-bold shadow-[0_10px_30px_rgba(239,68,68,0.6)] z-[100] flex items-center gap-3">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>
+        <span id="txt-error">Error</span>
+    </div>
+
+    <script>
+        const apiKey = ""; // Runtime config
+
+        // --- Core Engine Data ---
+        let BMR = 1664; // Now mutable
+        const BUFFER_CALS = 150; 
+        
+        // Target Macros (Estimated dynamically based on BMR)
+        let TGT_PRO = Math.round(BMR * 0.35 / 4); // ~35% protein
+        let TGT_CRB = Math.round(BMR * 0.40 / 4); // ~40% carbs
+        let TGT_FAT = Math.round(BMR * 0.25 / 9); // ~25% fats
+
+        let activeCals = 0; 
+        let foodLog = [];
+        let isProc = false; let isListen = false;
+        let colorIdx = 0;
+
+        // Premium Neon Color Palette for Gradient Segments
+        const premiumColors = [
+            '#3b82f6', '#8b5cf6', '#ec4899', '#f43f5e', 
+            '#f97316', '#eab308', '#22c55e', '#14b8a6', 
+            '#0ea5e9', '#6366f1'
+        ];
+
+        function getNextColor() {
+            return premiumColors[colorIdx++ % premiumColors.length];
+        }
+
+        // --- LOCAL STORAGE ENGINE (Permanent Data) ---
+        function loadLocalData() {
+            try {
+                const raw = localStorage.getItem('netBurnUltraPro');
+                if (raw) {
+                    const data = JSON.parse(raw);
+                    // BMR should persist across days
+                    if (data.bmr) BMR = data.bmr;
+                    
+                    const today = new Date().toLocaleDateString();
+                    if (data.date === today) {
+                        activeCals = data.activeCals || 0;
+                        foodLog = data.foodLog || [];
+                        colorIdx = foodLog.length; // Keep color sync
+                    } else {
+                        saveLocalData(); // Reset for new day
+                    }
+                }
+            } catch (e) {
+                console.error("Local storage error.", e);
+            }
+            recalcTargets();
+        }
+
+        function saveLocalData() {
+            localStorage.setItem('netBurnUltraPro', JSON.stringify({
+                date: new Date().toLocaleDateString(),
+                bmr: BMR,
+                activeCals: activeCals,
+                foodLog: foodLog
+            }));
+        }
+
+        function recalcTargets() {
+            TGT_PRO = Math.round(BMR * 0.35 / 4); 
+            TGT_CRB = Math.round(BMR * 0.40 / 4); 
+            TGT_FAT = Math.round(BMR * 0.25 / 9);
+        }
+
+        // --- DOM Mapping ---
+        const btnEditBmr = document.getElementById('btn-edit-bmr');
+        const elTxtTopBmr = document.getElementById('txt-bmr-top');
+        const elTxtTopActive = document.getElementById('txt-active-top');
+        const elTxtTopLimit = document.getElementById('txt-limit-top');
+        
+        const elTxtDiff = document.getElementById('txt-diff');
+        const elTxtStatus = document.getElementById('txt-status');
+        const elTxtConsumedTop = document.getElementById('txt-consumed-top');
+        
+        const elFuelBar = document.getElementById('fuel-bar');
+        const elMoonFill = document.getElementById('moon-fill');
+        const elTxtConsumedAbs = document.getElementById('txt-consumed-abs');
+
+        // Burn Engine
+        const elKnob = document.getElementById('burn-knob');
+        const elKnobTxt = document.getElementById('burn-knob-text');
+        const elTxtKnobActive = document.getElementById('txt-active-knob');
+        const elEngineRing = document.getElementById('engine-ring');
+        
+        // Sub-Systems
+        const barPro = document.getElementById('bar-pro'); const txtPro = document.getElementById('txt-pro');
+        const barCrb = document.getElementById('bar-crb'); const txtCrb = document.getElementById('txt-crb');
+        const barFat = document.getElementById('bar-fat'); const txtFat = document.getElementById('txt-fat');
+        const txtVeg = document.getElementById('txt-veg'); const txtAtx = document.getElementById('txt-atx'); const txtFbr = document.getElementById('txt-fbr');
+
+        const btnMic = document.getElementById('btn-mic');
+        const btnCam = document.getElementById('btn-cam');
+        const formManual = document.getElementById('form-manual');
+        const inputManual = document.getElementById('input-manual');
+        const btnManual = document.getElementById('btn-manual');
+        
+        const dataMatrix = document.getElementById('data-matrix');
+        const hudError = document.getElementById('hud-error');
+        
+        // Modals
+        const modalActive = document.getElementById('modal-active');
+        const inputModalActive = document.getElementById('input-modal-active');
+        const btnModalCancel = document.getElementById('btn-modal-cancel');
+        const btnModalSave = document.getElementById('btn-modal-save');
+
+        const modalBmr = document.getElementById('modal-bmr');
+        const inputModalBmr = document.getElementById('input-modal-bmr');
+        const btnBmrCancel = document.getElementById('btn-bmr-cancel');
+        const btnBmrSave = document.getElementById('btn-bmr-save');
+
+        const modalVariants = document.getElementById('modal-variants');
+        const variantList = document.getElementById('variant-list');
+        const btnCloseVariants = document.getElementById('btn-close-variants');
+
+        // --- 1. Edit BMR Logic ---
+        btnEditBmr.addEventListener('click', () => {
+            inputModalBmr.value = BMR;
+            modalBmr.classList.remove('hidden');
+            setTimeout(() => inputModalBmr.focus(), 100);
+        });
+        btnBmrCancel.addEventListener('click', () => modalBmr.classList.add('hidden'));
+        btnBmrSave.addEventListener('click', () => {
+            const val = parseInt(inputModalBmr.value, 10);
+            if (!isNaN(val) && val > 500) {
+                BMR = val;
+                recalcTargets();
+                syncHardware();
+                runCoach();
+            } else {
+                fireErr("Invalid BMR.");
+            }
+            modalBmr.classList.add('hidden');
+        });
+
+        // --- 2. Swipe-To-Delete & Variant Tap Architecture ---
+        const undoToast = document.getElementById('undo-toast');
+        const btnUndo = document.getElementById('btn-undo');
+        let pendingDelete = null;
+        let undoTimeout = null;
+
+        function renderList() {
+            dataMatrix.innerHTML = foodLog.map(f => `
+                <div class="food-plaque-container" data-id="${f.id}">
+                    <div class="food-plaque-bg">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                    </div>
+                    <div class="food-plaque p-4 flex flex-col gap-2 relative overflow-hidden">
+                        <!-- DNA Color Reference Strip -->
+                        <div class="absolute left-0 top-0 bottom-0 w-1.5" style="background-color: ${f.color}; box-shadow: 0 0 8px ${f.color};"></div>
+                        
+                        <div class="pl-2 flex justify-between items-center pointer-events-none">
+                            <span class="capitalize truncate pr-4 font-bold tracking-wide text-sm" style="color: ${f.color}; text-shadow: 0 0 6px ${f.color}40;">${f.food}</span>
+                            <div class="recessed-trench px-3 py-1 flex items-center">
+                                <span class="digital-font text-gray-200 font-bold">${f.calories}</span>
+                                <span class="text-[8px] text-gray-500 ml-1 uppercase">kcal</span>
+                            </div>
+                        </div>
+                        <div class="pl-2 flex gap-3 text-[10px] digital-font font-bold pointer-events-none">
+                            <span class="text-blue-400">${f.protein||0}g <span class="text-gray-600">PRO</span></span>
+                            <span class="text-yellow-400">${f.carbs||0}g <span class="text-gray-600">CRB</span></span>
+                            <span class="text-pink-500">${f.fats||0}g <span class="text-gray-600">FAT</span></span>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+            attachPlaqueListeners();
+        }
+
+        function attachPlaqueListeners() {
+            const plaques = document.querySelectorAll('.food-plaque');
+            plaques.forEach(plaque => {
+                let startX = 0, currentX = 0, isSwipe = false;
+                plaque.addEventListener('touchstart', e => { 
+                    startX = e.touches[0].clientX; 
+                    isSwipe = false;
+                    plaque.style.transition = 'none'; 
+                }, {passive: true});
+                
+                plaque.addEventListener('touchmove', e => {
+                    currentX = e.touches[0].clientX;
+                    const diff = currentX - startX;
+                    if (Math.abs(diff) > 10) isSwipe = true;
+                    if (diff < 0) plaque.style.transform = `translateX(${diff}px)`; 
+                }, {passive: true});
+                
+                plaque.addEventListener('touchend', e => {
+                    const diff = currentX - startX;
+                    plaque.style.transition = 'transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1)';
+                    if (isSwipe && diff < -80) { 
+                        plaque.style.transform = `translateX(-100%)`;
+                        setTimeout(() => triggerDelete(plaque.parentElement.dataset.id), 200);
+                    } else { 
+                        plaque.style.transform = `translateX(0)`;
+                        if (!isSwipe) openVariantModal(plaque.parentElement.dataset.id);
+                    }
+                });
+                plaque.addEventListener('click', e => {
+                    if (!isSwipe) openVariantModal(plaque.parentElement.dataset.id);
+                });
+            });
+        }
+
+        function triggerDelete(id) {
+            const index = foodLog.findIndex(f => f.id == id);
+            if (index > -1) {
+                pendingDelete = { item: foodLog[index], index: index };
+                foodLog.splice(index, 1);
+                renderList(); syncHardware(); runCoach();
+
+                undoToast.classList.remove('toast-exit'); undoToast.classList.add('toast-enter');
+                clearTimeout(undoTimeout);
+                undoTimeout = setTimeout(() => {
+                    pendingDelete = null;
+                    undoToast.classList.remove('toast-enter'); undoToast.classList.add('toast-exit');
+                }, 3500);
+            }
+        }
+
+        btnUndo.addEventListener('click', () => {
+            if (pendingDelete) {
+                foodLog.splice(pendingDelete.index, 0, pendingDelete.item);
+                pendingDelete = null;
+                renderList(); syncHardware(); runCoach();
+                clearTimeout(undoTimeout);
+                undoToast.classList.remove('toast-enter'); undoToast.classList.add('toast-exit');
+            }
+        });
+
+        // --- 3. Interactive Variant Fetching ---
+        let currentVariantTargetId = null;
+
+        async function openVariantModal(id) {
+            const item = foodLog.find(f => f.id == id);
+            if (!item) return;
+            currentVariantTargetId = id;
+            
+            modalVariants.classList.remove('hidden');
+            variantList.innerHTML = `<div class="flex justify-center p-6"><svg class="spin text-blue-500 w-8 h-8" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg></div>`;
+
+            const prompt = `User logged "${item.food}". Give 3 specific variations or portion sizes for this food (e.g., small, large, healthy version). Estimate macros/micros for each. JSON format ONLY.`;
+            const schema = { 
+                type: "OBJECT", 
+                properties: { 
+                    variants: {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                food: { type: "STRING" }, calories: { type: "INTEGER" },
+                                protein: { type: "INTEGER" }, carbs: { type: "INTEGER" }, fats: { type: "INTEGER" },
+                                fiber: { type: "INTEGER" }, veggies_pct: { type: "INTEGER" }, antiox_pct: { type: "INTEGER" }
+                            }
+                        }
+                    }
+                } 
+            };
+
+            try {
+                const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ contents: [{ parts: [{text: prompt}] }], generationConfig: { responseMimeType: "application/json", responseSchema: schema } })
+                });
+                const data = await res.json();
+                const str = data.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (str) {
+                    const obj = JSON.parse(str);
+                    renderVariants(obj.variants);
+                } else {
+                    variantList.innerHTML = `<div class="text-red-400 text-center text-xs">Failed to load variants.</div>`;
+                }
+            } catch (err) {
+                variantList.innerHTML = `<div class="text-red-400 text-center text-xs">Network error.</div>`;
+            }
+        }
+
+        function renderVariants(variants) {
+            variantList.innerHTML = variants.map((v, i) => `
+                <button class="variant-btn p-3 bg-[#111112] border border-[#222] rounded-xl flex justify-between items-center w-full text-left active:bg-[#1a1a1c] transition-colors" data-idx="${i}">
+                    <div class="flex flex-col">
+                        <span class="text-gray-200 text-sm font-bold">${v.food}</span>
+                        <div class="flex gap-2 text-[9px] digital-font mt-1">
+                            <span class="text-blue-400">${v.protein}p</span>
+                            <span class="text-yellow-400">${v.carbs}c</span>
+                            <span class="text-pink-500">${v.fats}f</span>
+                        </div>
+                    </div>
+                    <span class="digital-font font-bold text-gray-400">${v.calories}</span>
+                </button>
+            `).join('');
+
+            document.querySelectorAll('.variant-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const idx = e.currentTarget.dataset.idx;
+                    const logIndex = foodLog.findIndex(f => f.id == currentVariantTargetId);
+                    if (logIndex > -1) {
+                        // Keep the original assigned color
+                        const originalColor = foodLog[logIndex].color;
+                        foodLog[logIndex] = { ...variants[idx], id: Date.now(), color: originalColor }; 
+                        renderList(); syncHardware(); runCoach();
+                    }
+                    modalVariants.classList.add('hidden');
+                });
+            });
+        }
+
+        btnCloseVariants.addEventListener('click', () => modalVariants.classList.add('hidden'));
+
+
+        // --- 4. Small Rotary Physics (Active Burn) ---
+        let isDraggingKnob = false, startY = 0, lastY = 0, startVal = 0;
+
+        function startKnob(e) {
+            isDraggingKnob = true; startY = e.type.includes('mouse') ? e.clientY : e.touches[0].clientY;
+            lastY = startY; startVal = activeCals; elKnob.style.transition = 'none';
+        }
+        function moveKnob(e) {
+            if (!isDraggingKnob) return; e.preventDefault(); 
+            const currentY = e.type.includes('mouse') ? e.clientY : e.touches[0].clientY;
+            lastY = currentY; const deltaY = startY - currentY; 
+            
+            if (Math.abs(deltaY) > 2) {
+                let newVal = startVal + Math.round(deltaY * 5); 
+                if (newVal < 0) newVal = 0; if (newVal > 3000) newVal = 3000; 
+                activeCals = newVal; applyKnobPhysics(); syncHardware();
+            }
+        }
+        function endKnob() {
+            if (!isDraggingKnob) return; isDraggingKnob = false; 
+            elKnob.style.transition = 'transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)';
+            if (Math.abs(startY - lastY) < 5) openActiveModal();
+        }
+
+        function applyKnobPhysics() {
+            const deg = (activeCals * 0.8) % 360;
+            elKnob.style.transform = `rotate(${deg}deg)`;
+            elKnobTxt.style.transform = `rotate(${-deg}deg)`;
+            elTxtKnobActive.innerText = activeCals;
+            const fill = Math.min((activeCals / 1500) * 251, 251); // r=40 -> circ=251
+            elEngineRing.style.strokeDashoffset = 251 - fill;
+        }
+
+        elKnob.addEventListener('mousedown', startKnob); window.addEventListener('mousemove', moveKnob, {passive: false}); window.addEventListener('mouseup', endKnob);
+        elKnob.addEventListener('touchstart', startKnob, {passive: false}); window.addEventListener('touchmove', moveKnob, {passive: false}); window.addEventListener('touchend', endKnob);
+
+        function openActiveModal() { inputModalActive.value = activeCals; modalActive.classList.remove('hidden'); setTimeout(() => inputModalActive.focus(), 100); }
+        btnModalCancel.addEventListener('click', () => modalActive.classList.add('hidden'));
+        btnModalSave.addEventListener('click', () => {
+            const v = parseInt(inputModalActive.value, 10);
+            if (!isNaN(v) && v >= 0) { activeCals = v; applyKnobPhysics(); syncHardware(); }
+            modalActive.classList.add('hidden');
+        });
+
+        // --- 5. Hardware Sync Engine (Gradients, Math & Moon Extension) ---
+        function generateGradient(totalConsumed) {
+            if (foodLog.length === 0 || totalConsumed === 0) {
+                elFuelBar.style.background = 'transparent';
+                elFuelBar.style.boxShadow = 'none';
+                return;
+            }
+
+            let stops = [];
+            let currentPct = 0;
+            const fade = 5; 
+            
+            const chronoFoods = [...foodLog].reverse();
+            
+            chronoFoods.forEach((f, i) => {
+                const pct = (f.calories / totalConsumed) * 100;
+                const startColor = currentPct;
+                const endColor = currentPct + pct;
+                
+                if (i === 0) stops.push(`${f.color} 0%`);
+                else stops.push(`${f.color} ${startColor + fade}%`);
+                
+                if (i === chronoFoods.length - 1) stops.push(`${f.color} 100%`);
+                else stops.push(`${f.color} ${endColor - fade}%`);
+                
+                currentPct += pct;
+            });
+            
+            elFuelBar.style.background = `linear-gradient(to right, ${stops.join(', ')})`;
+            
+            const latestColor = chronoFoods[chronoFoods.length - 1].color;
+            elFuelBar.style.boxShadow = `0 0 12px ${latestColor}80`; 
+        }
+
+        function syncHardware() {
+            const sum = foodLog.reduce((acc, f) => ({
+                cals: acc.cals + f.calories, pro: acc.pro + (f.protein||0), crb: acc.crb + (f.carbs||0), fat: acc.fat + (f.fats||0),
+                fbr: acc.fbr + (f.fiber||0), vegSum: acc.vegSum + (f.veggies_pct||0), atxSum: acc.atxSum + (f.antiox_pct||0)
+            }), {cals: 0, pro: 0, crb: 0, fat: 0, fbr: 0, vegSum: 0, atxSum: 0});
+
+            const limit = BMR + activeCals;
+            const safeLimit = limit - BUFFER_CALS; 
+            const net = limit - sum.cals;
+            
+            const isOver = net < 0;
+            
+            // Top Readouts
+            elTxtTopBmr.innerText = BMR;
+            elTxtTopActive.innerText = activeCals;
+            elTxtTopLimit.innerText = limit;
+            elTxtDiff.innerText = Math.abs(net).toLocaleString();
+            elTxtConsumedTop.innerText = `${sum.cals} EATEN`;
+
+            let statusColor = '#6b7280', statusText = 'LEFT';
+            if (isOver) {
+                statusColor = '#ef4444'; statusText = 'OVER';
+                elTxtDiff.className = 'text-5xl font-bold digital-font text-red-500 drop-shadow-[0_0_8px_rgba(239,68,68,0.4)]';
+            } else if (sum.cals >= safeLimit) {
+                statusColor = '#ef4444'; statusText = 'WARN';
+                elTxtDiff.className = 'text-5xl font-bold digital-font text-red-400 drop-shadow-[0_0_8px_rgba(239,68,68,0.4)]';
+            } else {
+                elTxtDiff.className = 'text-5xl font-bold digital-font text-blue-400 drop-shadow-[0_0_8px_rgba(96,165,250,0.4)]';
+            }
+            elTxtStatus.innerText = statusText; elTxtStatus.style.color = statusColor;
+
+            // --- Fuel Gauge & Segmented Colors ---
+            let mainPct = (sum.cals / safeLimit) * 100;
+            if (mainPct > 100) mainPct = 100;
+            
+            elFuelBar.style.width = `${mainPct}%`;
+            generateGradient(sum.cals);
+            
+            // Display Absolute Consumed
+            elTxtConsumedAbs.innerText = sum.cals;
+
+            // --- The Moon Extension Logic ---
+            let moonCals = sum.cals - safeLimit;
+            if (moonCals < 0) moonCals = 0;
+            
+            let moonPct = (moonCals / BUFFER_CALS) * 100;
+            if (moonPct > 100) moonPct = 100;
+            
+            // Fills horizontally into the moon curve
+            elMoonFill.style.width = `${moonPct}%`;
+
+            // Macros Sync
+            const pPro = Math.min((sum.pro / TGT_PRO) * 100, 100);
+            const pCrb = Math.min((sum.crb / TGT_CRB) * 100, 100);
+            const pFat = Math.min((sum.fat / TGT_FAT) * 100, 100);
+
+            barPro.style.width = `${pPro}%`; txtPro.innerText = `${sum.pro}g`;
+            barCrb.style.width = `${pCrb}%`; txtCrb.innerText = `${sum.crb}g`;
+            barFat.style.width = `${pFat}%`; txtFat.innerText = `${sum.fat}g`;
+
+            // Micros Sync
+            const count = foodLog.length || 1;
+            txtVeg.innerText = `${Math.round(sum.vegSum / count)}%`;
+            txtAtx.innerText = `${Math.round(sum.atxSum / count)}%`;
+            txtFbr.innerText = sum.fbr;
+
+            // Permanent Data Save
+            saveLocalData();
+        }
+
+        // --- 6. Gemini Vision & Text ---
+        async function callAI(text, base64 = null) {
+            if (!base64 && (!text || text.trim() === '')) { fireErr("Cannot log empty air."); return; }
+
+            setProc(true, base64 ? 'cam' : 'mic');
+            try {
+                let parts = [{ text: text || "Identify food. Estimate calories, macros (pro, crb, fat in g), fiber (g), and score Veggie/Greens density (0-100) and Antioxidant density (0-100). If the input is too vague (like 'food', 'stuff', or 'a drink'), return EXACTLY a JSON with an 'error' field saying 'Please be more specific.' JSON ONLY." }];
+                if (base64) parts.push({ inlineData: { mimeType: "image/jpeg", data: base64.split(',')[1] } });
+
+                const schema = { 
+                    type: "OBJECT", 
+                    properties: { 
+                        error: { type: "STRING" },
+                        food: { type: "STRING" }, calories: { type: "INTEGER" },
+                        protein: { type: "INTEGER" }, carbs: { type: "INTEGER" }, fats: { type: "INTEGER" },
+                        fiber: { type: "INTEGER" }, veggies_pct: { type: "INTEGER" }, antiox_pct: { type: "INTEGER" }
+                    } 
+                };
+
+                const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json", responseSchema: schema } })
+                });
+                
+                if (!res.ok) throw new Error("API Failure");
+                const data = await res.json();
+                const str = data.candidates?.[0]?.content?.parts?.[0]?.text;
+                
+                if (str) {
+                    const obj = JSON.parse(str);
+                    if (obj.error) {
+                        fireErr(obj.error);
+                    } else if (obj.food && typeof obj.calories === 'number') {
+                        // Assign a permanent DNA color to this specific log entry
+                        obj.color = getNextColor();
+                        foodLog.unshift({ ...obj, id: Date.now() });
+                        renderList(); syncHardware(); runCoach();
+                    } else fireErr("Corrupt data received.");
+                }
+            } catch (e) {
+                console.error(e); fireErr("AI Link Offline.");
+            } finally {
+                setProc(false, base64 ? 'cam' : 'mic');
+            }
+        }
+
+        // --- 7. Kosher Coach ---
+        async function runCoach() {
+            const timeStr = new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+            document.getElementById('coach-time').innerText = `[${timeStr}]`;
+            
+            if (foodLog.length === 0) {
+                document.getElementById('txt-coach').innerText = "System online. Awaiting first data entry to begin macro analysis.";
+                return;
+            }
+            
+            document.getElementById('txt-coach').innerHTML = `<span class="pulse text-yellow-500 font-bold">Analyzing macros...</span>`;
+
+            const c = foodLog.reduce((s, f) => s + f.calories, 0);
+            const items = foodLog.map(f => f.food).join(', ');
+            const limit = BMR + activeCals;
+            
+            const prompt = `Time: ${timeStr}. Limit: ${limit} kcal. Consumed: ${c} kcal (${items}). Active Burn: ${activeCals} kcal.
+            Act as an elite fitness coach. Assess macros based on what I ate and the time. 
+            CRITICAL: I ONLY EAT KOSHER. Any food recommendations MUST be strictly kosher. Keep it to 3 punchy, encouraging sentences. plain text.`;
+
+            try {
+                const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+                });
+                const data = await res.json();
+                document.getElementById('txt-coach').innerText = data.candidates?.[0]?.content?.parts?.[0]?.text || "Diagnostic failed.";
+            } catch (e) {
+                document.getElementById('txt-coach').innerText = "Link Offline. Cannot analyze macros.";
+            }
+        }
+
+        // --- 8. Inputs & UI Toggles ---
+        function setProc(b, src) {
+            isProc = b; btnManual.disabled = b;
+            const btn = src === 'cam' ? document.getElementById('btn-cam') : btnMic;
+            const ico = src === 'cam' ? document.getElementById('icon-cam') : document.getElementById('icon-mic');
+            const ldr = src === 'cam' ? document.getElementById('load-cam') : document.getElementById('load-mic');
+
+            if (b) { btn.classList.add('active-state', 'glow-blue'); ico.classList.add('hidden'); ldr.classList.remove('hidden'); } 
+            else { btn.classList.remove('active-state', 'glow-blue'); ico.classList.remove('hidden'); ldr.classList.add('hidden'); }
+        }
+
+        function fireErr(msg) {
+            document.getElementById('txt-error').innerText = msg;
+            hudError.classList.remove('hidden');
+            setTimeout(() => hudError.classList.add('hidden'), 3500);
+        }
+
+        const sr = window.SpeechRecognition || window.webkitSpeechRecognition;
+        const rec = sr ? new sr() : null;
+        if (rec) {
+            rec.onstart = () => { isListen = true; btnMic.classList.add('active-state', 'glow-blue'); document.getElementById('icon-mic').classList.add('pulse'); };
+            rec.onend = () => { isListen = false; btnMic.classList.remove('active-state', 'glow-blue'); document.getElementById('icon-mic').classList.remove('pulse'); };
+            rec.onerror = (e) => { isListen = false; fireErr("Voice error."); };
+            rec.onresult = (e) => callAI(e.results[0][0].transcript);
+        }
+        btnMic.addEventListener('click', () => { if (!isProc && rec) { isListen ? rec.stop() : rec.start(); } else if (!rec) fireErr("Voice unsupported."); });
+
+        document.getElementById('camera-upload').addEventListener('change', (e) => {
+            const f = e.target.files[0]; if (!f) return;
+            const r = new FileReader(); r.onload = (ev) => callAI(null, ev.target.result); r.readAsDataURL(f);
+        });
+
+        formManual.addEventListener('submit', (e) => { 
+            e.preventDefault(); const v = inputManual.value.trim();
+            if(v) { callAI(v); inputManual.value = ''; }
+        });
+
+        // Boot
+        loadLocalData();
+        applyKnobPhysics();
+        renderList();
+        syncHardware();
+        runCoach();
+
+    </script>
+</body>
+</html>
+
+
+```
